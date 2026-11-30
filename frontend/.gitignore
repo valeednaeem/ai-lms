@@ -1,0 +1,9 @@
+node_modules
+dist
+*.local
+.DS_Store
+dist-ssr
+coverage
+stats.html
+ vite.config.ts.timestamp-*
+*.tsbuildinfo

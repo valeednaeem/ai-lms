@@ -1,0 +1,16 @@
+# Django backend
+__pycache__/
+*.pyc
+db.sqlite3
+*.sqlite3
+.env
+.venv
+venv/
+staticfiles/
+media/
+logs/
+.pytest_cache/
+.coverage
+htmlcov/
+celerybeat-schedule
+kombu*.queue

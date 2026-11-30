@@ -1,0 +1,68 @@
+import { useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../lib/auth";
+
+export function Login() {
+  const navigate = useNavigate();
+  const { login } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await login(email, password);
+      navigate("/dashboard");
+    } catch {
+      setError("Invalid email or password.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="mx-auto max-w-xl px-5 py-32">
+      <div className="card p-8">
+        <p className="eyebrow mb-3">Student Portal</p>
+        <h1 className="display text-3xl font-medium tracking-[-0.03em]">Welcome back</h1>
+        <p className="mt-3 text-sm text-slate">Sign in to continue your learning journey.</p>
+        <form className="mt-8 space-y-4" onSubmit={onSubmit}>
+          <div>
+            <label className="eyebrow mb-2 block" htmlFor="email">Email</label>
+            <input
+              id="email"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full bg-transparent"
+              placeholder="you@ai.edu"
+            />
+          </div>
+          <div>
+            <label className="eyebrow mb-2 block" htmlFor="password">Password</label>
+            <input
+              id="password"
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full bg-transparent"
+              placeholder="••••••••"
+            />
+          </div>
+          {error ? <p className="text-sm text-ember">{error}</p> : null}
+          <button type="submit" disabled={busy} className="btn btn-primary w-full disabled:opacity-50">
+            {busy ? "Signing in…" : "Sign in"}
+          </button>
+        </form>
+        <p className="mt-6 text-center font-mono text-[11px] uppercase tracking-[0.14em] text-slate">
+          New here? <Link to="/register" className="text-lime">Create an account</Link>
+        </p>
+      </div>
+    </section>
+  );
+}

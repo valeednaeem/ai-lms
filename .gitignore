@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py$
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+ENV/
+
+# Django
+*.sqlite3
+db.sqlite3
+media/
+staticfiles/
+local_settings.py
+
+# Secrets / local config
+.env
+.env.*
+!.env.example
+
+# Celery
+celerybeat-schedule
+celerybeat.pid
+kombu*.queue
+
+# Node / frontend build
+node_modules/
+frontend/dist/
+dist-ssr/
+*.local
+*.tsbuildinfo
+vite.config.ts.timestamp-*
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Logs / coverage
+*.log
+logs/
+coverage/
+htmlcov/
+.coverage
+.pytest_cache/
