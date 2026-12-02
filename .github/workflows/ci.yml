@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: test_lms
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14.10"
+          cache: pip
+      - name: Install backend deps
+        working-directory: backend
+        run: pip install -r requirements.txt
+      - name: Django checks
+        working-directory: backend
+        env:
+          SECRET_KEY: ci-test-secret-key-not-production
+          DEBUG: "false"
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/test_lms
+        run: python manage.py check
+      - name: Deployment checks
+        working-directory: backend
+        env:
+          SECRET_KEY: ci-test-secret-key-not-production
+          DEBUG: "false"
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/test_lms
+          ALLOWED_HOSTS: localhost
+          CSRF_TRUSTED_ORIGINS: http://localhost
+        run: python manage.py check --deploy || echo "::warning::check --deploy reported warnings (review)"
+      - name: Migration consistency
+        working-directory: backend
+        env:
+          SECRET_KEY: ci-test-secret-key-not-production
+          DEBUG: "false"
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/test_lms
+        run: python manage.py makemigrations --check --dry-run
+      - name: Backend tests
+        working-directory: backend
+        env:
+          SECRET_KEY: ci-test-secret-key-not-production
+          DEBUG: "false"
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/test_lms
+        run: python manage.py test --no-input
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend deps
+        working-directory: frontend
+        run: npm ci
+      - name: TypeScript check
+        working-directory: frontend
+        run: npx tsc --noEmit
+      - name: Frontend tests + build
+        working-directory: frontend
+        run: npm test
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint

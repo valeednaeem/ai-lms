@@ -4,3 +4,7 @@ django-cors-headers>=4.0
 celery>=5.3
 redis>=5.0
 Pillow>=10.0
+dj-database-url>=3.0
+psycopg2-binary>=2.9
+whitenoise[brotli]>=6.6
+gunicorn>=22.0

@@ -16,7 +16,22 @@ def course_completion_percentage(enrollment: Enrollment, course: Course) -> floa
 
 
 def complete_lesson(enrollment: Enrollment, lesson) -> None:
-    """Mark a lesson complete, publish the learning event, and evaluate course completion."""
+    """Mark a lesson complete, publish the learning event, and evaluate course completion.
+
+    Server-side integrity: only completes a lesson that belongs to this
+    enrollment's course; requires content access; idempotent event creation;
+    certificate is created ONLY here (not via forged API fields).
+    """
+    from courses.access import can_access_content
+
+    course = enrollment.course
+    # Lesson must belong to this course.
+    if lesson.module.course_id != enrollment.course_id:
+        raise ValueError("lesson does not belong to enrollment course")
+    # Must have access to this course's content.
+    if not can_access_content(enrollment.user, course):
+        raise PermissionError("not authorized to complete this lesson")
+
     progress, _created = LessonProgress.objects.get_or_create(
         enrollment=enrollment,
         lesson=lesson,
@@ -29,15 +44,18 @@ def complete_lesson(enrollment: Enrollment, lesson) -> None:
 
     from events.models import LearningEvent, OutboxEvent  # local import avoids app-load cycles
 
-    event = LearningEvent.objects.create(
-        user=enrollment.user,
-        event_type="lesson_completed",
-        entity_type="lesson",
-        entity_id=str(lesson.id),
-        payload={"lesson_id": lesson.id, "course_id": enrollment.course_id, "enrollment_id": enrollment.id},
+    event, event_created = LearningEvent.objects.get_or_create(
         idempotency_key=f"lesson_completed:{enrollment.id}:{lesson.id}",
+        defaults={
+            "user": enrollment.user,
+            "event_type": "lesson_completed",
+            "entity_type": "lesson",
+            "entity_id": str(lesson.id),
+            "payload": {"lesson_id": lesson.id, "course_id": enrollment.course_id, "enrollment_id": enrollment.id},
+        },
     )
-    OutboxEvent.objects.create(event=event, payload={})
+    if event_created:
+        OutboxEvent.objects.create(event=event, payload={})
 
     # Event-driven personalization hook: refresh recommendations after learning activity.
     from recommendations.engine import generate_recommendations_for_user  # local import
@@ -52,15 +70,18 @@ def complete_lesson(enrollment: Enrollment, lesson) -> None:
 
         from events.models import LearningEvent as _LE, OutboxEvent as _OE
 
-        completed_event = _LE.objects.create(
-            user=enrollment.user,
-            event_type="course_completed",
-            entity_type="course",
-            entity_id=str(course.id),
-            payload={"course_id": course.id, "enrollment_id": enrollment.id},
+        completed_event, completed_created = _LE.objects.get_or_create(
             idempotency_key=f"course_completed:{enrollment.id}",
+            defaults={
+                "user": enrollment.user,
+                "event_type": "course_completed",
+                "entity_type": "course",
+                "entity_id": str(course.id),
+                "payload": {"course_id": course.id, "enrollment_id": enrollment.id},
+            },
         )
-        _OE.objects.create(event=completed_event, payload={})
+        if completed_created:
+            _OE.objects.create(event=completed_event, payload={})
 
         Certificate.objects.get_or_create(
             certificate_id=f"NS-{course.id}-{enrollment.user_id}",

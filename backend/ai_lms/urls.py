@@ -1,4 +1,6 @@
 from django.contrib import admin
+from django.db import connection
+from django.http import JsonResponse
 from django.urls import include, path
 from rest_framework import routers
 
@@ -31,7 +33,21 @@ router.register(r"recommendations", RecommendationViewSet, basename="recommendat
 router.register(r"recommendation-feedback", RecommendationFeedbackViewSet, basename="recommendationfeedback")
 router.register(r"notifications", NotificationViewSet, basename="notification")
 
+def health(request):
+    """Health check for Render. 200 + DB ping; no secrets."""
+    db_ok = True
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            cursor.fetchone()
+    except Exception:
+        db_ok = False
+    return JsonResponse({"status": "ok" if db_ok else "degraded", "database": db_ok})
+
+
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/", include(router.urls)),
+    path("api/health/", health, name="health"),
+    path("healthz", health, name="healthz"),
 ]

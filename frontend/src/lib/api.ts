@@ -3,15 +3,56 @@
 // without CORS complications. In production the same paths are served by the
 // reverse proxy / same domain.
 
-const API_BASE = "";
+const API_BASE = import.meta.env.VITE_API_URL ?? "";
+
+// ── CSRF (DRF SessionAuthentication enforces CSRF on unsafe methods) ──────────
+// Django sets a `csrftoken` cookie; we echo it back as `X-CSRFToken`.
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS", "TRACE"]);
+
+function readCsrfCookie(): string | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+let cachedCsrfToken: string | null = null;
+
+async function getCsrfToken(): Promise<string> {
+  const fromCookie = readCsrfCookie();
+  if (fromCookie) {
+    cachedCsrfToken = fromCookie;
+    return fromCookie;
+  }
+  if (cachedCsrfToken) return cachedCsrfToken;
+  // Ensure the backend sets the cookie + return the token explicitly.
+  try {
+    const res = await fetch(`${API_BASE}/api/auth/csrf/`, { credentials: "include" });
+    const data = (await res.json().catch(() => null)) as { csrfToken?: string } | null;
+    const token = data?.csrfToken ?? readCsrfCookie() ?? "";
+    cachedCsrfToken = token || null;
+    return token;
+  } catch {
+    return readCsrfCookie() ?? "";
+  }
+}
 
 async function request<T>(
   path: string,
   options: { method?: string; body?: unknown } = {},
 ): Promise<T> {
+  const method = options.method ?? "GET";
+  const headers: Record<string, string> = {};
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+
+  // CSRF token required on all unsafe (non-GET) requests when session-authenticated.
+  if (!SAFE_METHODS.has(method.toUpperCase())) {
+    const token = await getCsrfToken();
+    if (token) headers["X-CSRFToken"] = token;
+  }
+
   const res = await fetch(`${API_BASE}${path}`, {
-    method: options.method ?? "GET",
-    headers: options.body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    method,
+    headers: Object.keys(headers).length > 0 ? headers : undefined,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     credentials: "include",
   });

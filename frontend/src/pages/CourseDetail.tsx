@@ -3,18 +3,21 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { Reveal } from "../components/reveal";
 import { SectionHead } from "../components/section-head";
 import { CourseCard, accentFor, durationFor } from "../components/course-card";
-import { apiCourseBySlug, apiCourses, apiEnroll, type Course } from "../lib/api";
+import { apiCourseBySlug, apiCourses, apiEnroll, apiMyEnrollments, type Course } from "../lib/api";
 import { useAuth } from "../lib/auth";
 
 export function CourseDetail() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, refresh } = useAuth();
   const [course, setCourse] = useState<Course | null>(null);
   const [related, setRelated] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
   const [enrolling, setEnrolling] = useState(false);
+  const [enrolled, setEnrolled] = useState(false);
+  const [enrollError, setEnrollError] = useState<string | null>(null);
 
+  // Load course + check existing enrollment for the logged-in student.
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -27,6 +30,14 @@ export function CourseDetail() {
         if (!cancelled) {
           setRelated(all.results.filter((c) => c.slug !== slug).slice(0, 3));
         }
+        if (found && user) {
+          const mine = await apiMyEnrollments().catch(() => null);
+          if (!cancelled && mine) {
+            setEnrolled(mine.results.some((e) => e.course === found.id && e.status !== "cancelled"));
+          }
+        } else if (!cancelled) {
+          setEnrolled(false);
+        }
       } catch {
         if (!cancelled) setCourse(null);
       } finally {
@@ -36,20 +47,29 @@ export function CourseDetail() {
     return () => {
       cancelled = true;
     };
-  }, [slug]);
+  }, [slug, user]);
 
   async function onEnroll() {
     if (!user) {
       navigate("/register");
       return;
     }
-    if (!course) return;
+    if (!course || enrolling) return;
+    if (enrolled) {
+      navigate(`/learn/${course.slug}`);
+      return;
+    }
     setEnrolling(true);
+    setEnrollError(null);
     try {
       await apiEnroll(course.id);
+      setEnrolled(true);
+      await refresh(); // sync My Courses / dashboard stats
       navigate(`/learn/${course.slug}`);
-    } catch {
+    } catch (e) {
+      // Do NOT present failed enrollment as successful; clear loading + surface error.
       setEnrolling(false);
+      setEnrollError(e instanceof Error ? e.message : "Could not enroll. Please try again.");
     }
   }
 
@@ -124,9 +144,14 @@ export function CourseDetail() {
           <p className="mt-2 text-xs uppercase tracking-[0.14em] text-slate">
             {durationFor(course)} · {course.access === "free" ? "Free" : `$${course.price ?? 0}`}
           </p>
-          <button onClick={onEnroll} disabled={enrolling} className="btn btn-primary mt-8 w-full disabled:opacity-50">
-            {enrolling ? "Enrolling…" : user ? "Enroll now" : "Enroll for free"}
+          <button
+            onClick={onEnroll}
+            disabled={enrolling}
+            className="btn btn-primary mt-8 w-full disabled:opacity-50"
+          >
+            {enrolling ? "Enrolling…" : enrolled ? "Continue Learning" : user ? "Enroll now" : "Enroll for free"}
           </button>
+          {enrollError && <p className="mt-3 text-sm text-ember" role="alert">{enrollError}</p>}
           <div className="mt-8 space-y-3 border-t hairline pt-6 font-mono text-[11px] uppercase tracking-[0.12em] text-slate">
             <p>Difficulty · {course.difficulty}</p>
             <p>Language · English</p>

@@ -21,7 +21,7 @@ import {
 } from "../lib/api";
 import { useAuth } from "../lib/auth";
 
-interface FlatLesson extends Lesson {
+interface FlatLesson extends Omit<Lesson, "module"> {
   module: Module;
 }
 
@@ -97,15 +97,6 @@ export function Learn() {
       if (certs.count > 0) setCertificate({ certificate_id: certs.results[0].certificate_id });
     } catch {
       /* ignore */
-    }
-  }
-
-  async function startLesson() {
-    if (!lesson) return;
-    const p = progress.get(lesson.id);
-    if (p && p.status === "not_started") {
-      const updated = await apiUpdateLessonProgress(p.id, "in_progress");
-      setProgress((prev) => new Map(prev).set(lesson.id, updated));
     }
   }
 

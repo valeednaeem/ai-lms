@@ -4,8 +4,9 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
 
-from users.permissions import IsTeacherOrAdminOrReadOnly
+from users.permissions import IsTeacherOrAdmin, IsTeacherOrAdminOrReadOnly
 
+from .access import can_access_content, can_access_lesson, can_view_course_metadata, is_privileged
 from .models import Category, Course, Lesson, Module
 from .serializers import CategorySerializer, CourseSerializer, LessonSerializer, ModuleSerializer
 
@@ -39,10 +40,10 @@ class CourseViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         qs = super().get_queryset()
         user = self.request.user
-        if not (user.is_authenticated and (user.is_superuser or user.is_staff)):
+        if not is_privileged(user):
             qs = qs.filter(status="published")
         status_param = self.request.query_params.get("status")
-        if status_param:
+        if status_param and is_privileged(user):
             qs = qs.filter(status=status_param)
         slug = self.request.query_params.get("slug")
         if slug:
@@ -75,10 +76,42 @@ class CourseViewSet(viewsets.ModelViewSet):
 class ModuleViewSet(viewsets.ModelViewSet):
     queryset = Module.objects.select_related("course").all()
     serializer_class = ModuleSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [IsTeacherOrAdminOrReadOnly]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        user = self.request.user
+        if is_privileged(user):
+            return qs
+        # Public modules only for published, non-private courses; private/unpublished hidden.
+        qs = qs.filter(course__status="published").exclude(course__access="private")
+        return qs
 
 
 class LessonViewSet(viewsets.ModelViewSet):
     queryset = Lesson.objects.select_related("module__course").all()
     serializer_class = LessonSerializer
-    permission_classes = [AllowAny]
+    # Public reads (gated object-level by can_access_content); writes require teacher/admin.
+    permission_classes = [IsTeacherOrAdminOrReadOnly]
+
+    def get_queryset(self):
+        return super().get_queryset()
+
+    def list(self, request, *args, **kwargs):
+        # No global leak: only lessons in courses the user can access (D2).
+        user = request.user
+        accessible = [l for l in self.get_queryset().filter(is_published=True) if can_access_lesson(user, l)]
+        course_id = request.query_params.get("course")
+        if course_id:
+            accessible = [l for l in accessible if str(l.module.course_id) == str(course_id)]
+        page = self.paginate_queryset(accessible)
+        if page is not None:
+            return self.get_paginated_response(self.get_serializer(page, many=True).data)
+        return Response(self.get_serializer(accessible, many=True).data)
+
+    def retrieve(self, request, *args, **kwargs):
+        lesson = self.get_object()
+        if not can_access_lesson(request.user, lesson):
+            # 404 to avoid leaking existence; not just hide in frontend.
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(self.get_serializer(lesson).data)

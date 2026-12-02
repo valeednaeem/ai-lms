@@ -10,25 +10,28 @@ class CategorySerializer(serializers.ModelSerializer):
 
 
 class LessonSerializer(serializers.ModelSerializer):
+    """Full lesson incl. protected `content`. Only returned by the gated
+    LessonViewSet when can_access_content(...). NOT nested in public course."""
+
     class Meta:
         model = Lesson
         fields = (
-            "id",
-            "module",
-            "title",
-            "slug",
-            "type",
-            "content",
-            "duration_minutes",
-            "order",
-            "video_url",
-            "resources",
-            "is_published",
+            "id", "module", "title", "slug", "type", "content",
+            "duration_minutes", "order", "video_url", "resources", "is_published",
         )
 
 
+class LessonPublicSerializer(serializers.ModelSerializer):
+    """Public curriculum structure only — NO protected `content`, `video_url`,
+    `resources`. Safe to nest in public course list/detail."""
+
+    class Meta:
+        model = Lesson
+        fields = ("id", "module", "title", "slug", "type", "duration_minutes", "order", "is_published")
+
+
 class ModuleSerializer(serializers.ModelSerializer):
-    lessons = LessonSerializer(many=True, read_only=True)
+    lessons = LessonPublicSerializer(many=True, read_only=True)
 
     class Meta:
         model = Module

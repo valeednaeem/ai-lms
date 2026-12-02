@@ -10,16 +10,12 @@ class LessonProgressSerializer(serializers.ModelSerializer):
     class Meta:
         model = LessonProgress
         fields = (
-            "id",
-            "enrollment",
-            "lesson",
-            "lesson_title",
-            "lesson_type",
-            "status",
-            "started_at",
-            "completed_at",
-            "last_accessed_at",
+            "id", "enrollment", "lesson", "lesson_title", "lesson_type",
+            "status", "started_at", "completed_at", "last_accessed_at",
         )
+        # Completion is derived server-side via complete_lesson(); students
+        # cannot forge status/timestamps through the API.
+        read_only_fields = ("id", "enrollment", "lesson", "status", "started_at", "completed_at", "last_accessed_at")
 
 
 class EnrollmentSerializer(serializers.ModelSerializer):
@@ -38,6 +34,15 @@ class EnrollmentSerializer(serializers.ModelSerializer):
             "course_slug",
             "course_description",
             "course_difficulty",
+            "status",
+            "payment_reference",
+            "enrolled_at",
+            "completed_at",
+        )
+        read_only_fields = (
+            "id",
+            "user",
+            "course",
             "status",
             "payment_reference",
             "enrolled_at",

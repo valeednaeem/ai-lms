@@ -1,5 +1,6 @@
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth import get_user_model
+from django.middleware.csrf import get_token
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -13,6 +14,14 @@ User = get_user_model()
 
 class AuthViewSet(viewsets.ViewSet):
     permission_classes = [AllowAny]
+
+    @action(detail=False, methods=["get"], url_path="csrf")
+    def csrf(self, request):
+        """Set/return the CSRF token so the SPA can send X-CSRFToken."""
+        django_request = getattr(request, "_request", request)
+        django_request.csrf_cookie_needs_reset = True
+        token = get_token(django_request)
+        return Response({"csrfToken": token})
 
     @action(detail=False, methods=["post"], url_path="login")
     def login(self, request):
